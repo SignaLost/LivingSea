@@ -1,0 +1,16 @@
+bin/
+obj/
+
+# Local machine paths — yours, not the project's
+Directory.Build.props
+
+*.user
+*.suo
+.vs/
+.idea/
+
+# Local push script
+push.nu
+
+# Unity editor and project paths for building the water shader
+Shaders/build.local

@@ -1,0 +1,210 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>LivingSea</AssemblyName>
+    <RootNamespace>LivingSea</RootNamespace>
+    <Authors>NullSignal</Authors>
+    <!-- The author prefix belongs on the plugin folder and the config file, not the DLL. -->
+    <PluginGuid>NullSignal.LivingSea</PluginGuid>
+    <PluginFolder>NullSignal-LivingSea</PluginFolder>
+    <Version>1.0.0</Version>
+    <Description>A sea that is alive in its world: tides shaped by the weather, the moon and the world itself. Storms flood, fog holds the tide high, clear skies follow the sun. Works with FarLands, SteadyFrame, ValheimVisuals and WeatherOverhaul.</Description>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <Deterministic>true</Deterministic>
+    <DebugType>portable</DebugType>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- No API for other mods, so no XML docs to ship. -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Valheim exposes obsolete Unity API. -->
+    <NoWarn>$(NoWarn);CS0618;CS0612</NoWarn>
+    <!-- Shaders/ holds the water shader and a Unity editor script, compiled by Unity, not here. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Shaders/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <!--
+    Where things are. Set any of these in Directory.Build.props (see faq/building.md) or
+    on the command line; the guesses below only run for ones left unset.
+      GamePath     the folder that contains valheim_Data
+      BepInExPath  the BepInEx folder to compile against and deploy into
+      JotunnPath   Jotunn.dll
+  -->
+  <PropertyGroup>
+    <_Marker>valheim_Data/Managed/assembly_valheim.dll</_Marker>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GamePath)' == '' AND '$(OS)' != 'Windows_NT'">
+    <GamePath Condition="!Exists('$(GamePath)/$(_Marker)')">$(HOME)/.steam/steam/steamapps/common/Valheim</GamePath>
+    <GamePath Condition="!Exists('$(GamePath)/$(_Marker)')">$(HOME)/.local/share/Steam/steamapps/common/Valheim</GamePath>
+    <GamePath Condition="!Exists('$(GamePath)/$(_Marker)')">$(HOME)/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Valheim</GamePath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GamePath)' == '' AND '$(OS)' == 'Windows_NT'">
+    <GamePath Condition="!Exists('$(GamePath)/$(_Marker)')">$([MSBuild]::GetRegistryValueFromView('HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 892970', 'InstallLocation', null, RegistryView.Registry64, RegistryView.Registry32))</GamePath>
+    <GamePath Condition="!Exists('$(GamePath)/$(_Marker)')">C:/Program Files (x86)/Steam/steamapps/common/Valheim</GamePath>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <ManagedPath>$(GamePath)/valheim_Data/Managed</ManagedPath>
+
+    <!-- A manual install keeps BepInEx in the game folder; Gale and r2modman keep it in a profile. -->
+    <_Gale>$(HOME)/.local/share/com.kesomannen.gale/valheim/profiles/Default/BepInEx</_Gale>
+    <_R2>$(HOME)/.config/r2modmanPlus-local/Valheim/profiles/Default/BepInEx</_R2>
+    <BepInExPath Condition="'$(BepInExPath)' == '' AND Exists('$(GamePath)/BepInEx/core/BepInEx.dll')">$(GamePath)/BepInEx</BepInExPath>
+    <BepInExPath Condition="'$(BepInExPath)' == '' AND Exists('$(_Gale)/core/BepInEx.dll')">$(_Gale)</BepInExPath>
+    <BepInExPath Condition="'$(BepInExPath)' == '' AND Exists('$(_R2)/core/BepInEx.dll')">$(_R2)</BepInExPath>
+    <BepInExPath Condition="'$(BepInExPath)' == ''">$(GamePath)/BepInEx</BepInExPath>
+
+    <JotunnPath Condition="'$(JotunnPath)' == '' AND Exists('$(BepInExPath)/plugins/ValheimModding-Jotunn/Jotunn.dll')">$(BepInExPath)/plugins/ValheimModding-Jotunn/Jotunn.dll</JotunnPath>
+    <JotunnPath Condition="'$(JotunnPath)' == ''">$(BepInExPath)/plugins/Jotunn/Jotunn.dll</JotunnPath>
+  </PropertyGroup>
+
+  <Target Name="CheckPaths" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(ManagedPath)/assembly_valheim.dll')"
+           Text="Valheim not found at '$(GamePath)'. Set GamePath (the folder that contains valheim_Data) in Directory.Build.props or with -p:GamePath=..." />
+    <Error Condition="!Exists('$(BepInExPath)/core/BepInEx.dll')"
+           Text="BepInEx not found at '$(BepInExPath)'. Set BepInExPath to the BepInEx folder of the profile the mod will run in." />
+    <Error Condition="!Exists('$(JotunnPath)')"
+           Text="Jotunn not found at '$(JotunnPath)'. Install Jotunn in that profile, or set JotunnPath to a Jotunn.dll." />
+    <Message Importance="high" Text="Valheim:     $(GamePath)%0aBepInEx:     $(BepInExPath)%0aJotunn:      $(JotunnPath)" />
+    <Warning Condition="!Exists('Resources/water_windows') AND !Exists('Resources/water_linux')"
+             Text="No water shader bundles in Resources/, so the DLL is built without Living Sea's own water. Build them with Shaders/build-water-bundles.sh." />
+  </Target>
+
+  <!--
+    Code the NullSignal mods share is kept once, in a folder beside this one, and the folders
+    of it this mod uses are compiled into its DLL; nothing extra ships with it. Its README says
+    what each folder holds. Set NullSignalShared in Directory.Build.props if the folder is
+    somewhere else.
+  -->
+  <PropertyGroup>
+    <NullSignalShared Condition="'$(NullSignalShared)' == ''">$(MSBuildThisFileDirectory)../NullSignal.Shared/</NullSignalShared>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(NullSignalShared)Bundles/**/*.cs" Link="shared/Bundles/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(NullSignalShared)Common/**/*.cs" Link="shared/Common/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Target Name="CheckShared" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(NullSignalShared)Common/Log.cs')"
+           Text="The shared NullSignal code was not found at '$(NullSignalShared)'. Put NullSignal.Shared beside this folder, or set NullSignalShared in Directory.Build.props." />
+  </Target>
+
+  <!--
+    The mod reads and writes non-public game members directly (the clutter instance arrays,
+    Character.m_collider), so the game assembly is publicized at build time. .NET Framework
+    reference assemblies let this build on Linux and macOS without Mono. Both packages are
+    build-time only.
+  -->
+  <ItemGroup>
+    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.*" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Living Sea's water shader, one bundle per platform, built by Shaders/build-water-bundles.sh. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources/water_windows" LogicalName="LivingSea.Resources.water_windows" Condition="Exists('Resources/water_windows')" />
+    <EmbeddedResource Include="Resources/water_linux" LogicalName="LivingSea.Resources.water_linux" Condition="Exists('Resources/water_linux')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="assembly_valheim" HintPath="$(ManagedPath)/assembly_valheim.dll" Publicize="true" Private="false" />
+    <!-- Utils.GetMainCamera. -->
+    <Reference Include="assembly_utils" HintPath="$(ManagedPath)/assembly_utils.dll" Private="false" />
+
+    <Reference Include="BepInEx" HintPath="$(BepInExPath)/core/BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(BepInExPath)/core/0Harmony.dll" Private="false" />
+    <Reference Include="Jotunn" HintPath="$(JotunnPath)" Private="false" />
+
+    <Reference Include="UnityEngine" HintPath="$(ManagedPath)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedPath)/UnityEngine.CoreModule.dll" Private="false" />
+    <!-- AssetBundle, to have the engine check the rewritten terrain bundle. -->
+    <Reference Include="UnityEngine.AssetBundleModule" HintPath="$(ManagedPath)/UnityEngine.AssetBundleModule.dll" Private="false" />
+    <!-- Character.m_collider is a CapsuleCollider. -->
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(ManagedPath)/UnityEngine.PhysicsModule.dll" Private="false" />
+  </ItemGroup>
+
+  <!--
+    Package metadata. The mod manager reads name, version and dependencies from the
+    manifest, so it is generated from these rather than kept in a second file that can
+    fall out of step. The name is the package name, which allows only letters, digits
+    and underscores; the author comes from the team the package is uploaded under.
+  -->
+  <PropertyGroup>
+    <ManifestName>Living_Sea</ManifestName>
+    <ManifestWebsite>https://github.com/SignaLost/LivingSea</ManifestWebsite>
+    <!-- Prerelease suffixes (-rc.1) are allowed here but not in an assembly version. -->
+    <ManifestVersion>$(Version)</ManifestVersion>
+  </PropertyGroup>
+
+  <!--
+    The plugin attribute needs consts, so the version and GUID are each written twice.
+    The GUID also names the config file, so a drift would put the settings somewhere
+    nobody is looking.
+  -->
+  <Target Name="CheckPluginInfo" BeforeTargets="BeforeBuild">
+    <PropertyGroup>
+      <_PluginSource>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/LivingSeaPlugin.cs'))</_PluginSource>
+    </PropertyGroup>
+    <Error Condition="!$(_PluginSource.Contains('PluginVersion = &quot;$(Version)&quot;'))"
+           Text="PluginVersion in LivingSeaPlugin.cs is not &quot;$(Version)&quot;. Bump both, or the manifest and the DLL disagree." />
+    <Error Condition="!$(_PluginSource.Contains('PluginGuid = &quot;$(PluginGuid)&quot;'))"
+           Text="PluginGuid in LivingSeaPlugin.cs is not &quot;$(PluginGuid)&quot;. Change both, or the config file takes the wrong name." />
+  </Target>
+
+  <!--
+    Lays the output folder out the way a mod manager expects, so it can be zipped as
+    it stands. MSBuild splits these lines on semicolons, so a semicolon anywhere in
+    Description or ManifestWebsite has to be written %3B.
+  -->
+  <Target Name="PackageFiles" AfterTargets="Build">
+    <ItemGroup>
+      <_ManifestLine Include="{" />
+      <_ManifestLine Include="    &quot;name&quot;: &quot;$(ManifestName)&quot;," />
+      <_ManifestLine Include="    &quot;description&quot;: &quot;$(Description)&quot;," />
+      <_ManifestLine Include="    &quot;version_number&quot;: &quot;$(ManifestVersion)&quot;," />
+      <_ManifestLine Include="    &quot;website_url&quot;: &quot;$(ManifestWebsite)&quot;," />
+      <_ManifestLine Include="    &quot;dependencies&quot;: [" />
+      <!-- Every line but the last takes a trailing comma. -->
+      <_ManifestLine Include="        &quot;denikson-BepInExPack_Valheim-5.4.2202&quot;," />
+      <_ManifestLine Include="        &quot;ValheimModding-Jotunn-2.30.2&quot;" />
+      <_ManifestLine Include="    ]" />
+      <_ManifestLine Include="}" />
+    </ItemGroup>
+
+    <Error Condition="$(Description.Length) &gt; 256"
+           Text="The package description is $(Description.Length) characters; the manifest allows 256." />
+
+    <ItemGroup>
+      <_FaqPage Include="faq/**/*.md" />
+    </ItemGroup>
+
+    <WriteLinesToFile File="$(OutputPath)manifest.json" Lines="@(_ManifestLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Copy SourceFiles="README.md;CHANGELOG.md;LICENSE.md;Thunderstore/icon.png" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_FaqPage)" DestinationFiles="@(_FaqPage->'$(OutputPath)faq/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!--
+    The built package, into a folder of its own, the way a mod manager installs one. The
+    config file sits in BepInEx/config under the same name, so both are findable by the
+    author prefix.
+  -->
+  <Target Name="Deploy" AfterTargets="PackageFiles">
+    <PropertyGroup>
+      <_PluginDir>$(BepInExPath)/plugins/$(PluginFolder)</_PluginDir>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_Built Include="$(OutputPath)**/*" />
+    </ItemGroup>
+
+    <Copy Condition="Exists('$(BepInExPath)/plugins')" SourceFiles="@(_Built)"
+          DestinationFiles="@(_Built->'$(_PluginDir)/%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Message Condition="Exists('$(BepInExPath)/plugins')" Importance="high" Text="Deployed to $(_PluginDir)" />
+    <Warning Condition="!Exists('$(BepInExPath)/plugins')" Text="Built but not deployed: no plugins folder under '$(BepInExPath)'. The package is in $(OutputPath)." />
+  </Target>
+
+</Project>
